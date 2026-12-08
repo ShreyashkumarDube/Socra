@@ -1,6 +1,6 @@
 # Socra
 
-Socra is a question-led AI tutor. Stage 2 provides the Next.js scaffold, the streaming tutor endpoint, and a server-side quiz generator for use in Stage 4.
+Socra is a question-led AI tutor. Enter a topic on the home page to start a fresh session. The tutor asks two diagnostic questions, then teaches one step at a time.
 
 ## Run locally in VS Code PowerShell
 
@@ -14,6 +14,12 @@ npm run dev
 ```
 
 Open [the local homepage](http://localhost:3000). If port 3000 is occupied, use the port Next.js prints in your terminal throughout the smoke test.
+
+## Chat walkthrough
+
+1. Start with `Binary search`. Answer both diagnostic questions and wait for the first teaching reply to finish. **Take quiz** becomes available at that point and opens a placeholder message.
+2. Try an unrelated request while a question is open. If Gemini redirects, answer the original question to continue. The redirected message stays visible in the conversation and is excluded from later requests.
+3. To try recovery, switch browser DevTools Network to Offline before sending an answer. Restore connectivity and select **Retry**. The same answer should appear once, and the chat should move forward only after a completed reply.
 
 ## Check that your key file is ignored
 
