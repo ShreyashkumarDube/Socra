@@ -1,5 +1,5 @@
-import { cleanTopicName } from "./topic";
-import type { QuizSummary, StoredProgress } from "./types";
+import { cleanTopicName, topicKey } from "./topic";
+import { maxReviewConceptLength, maxReviewConcepts, type QuizSummary, type StoredProgress } from "./types";
 
 const storageKey = "socra.progress.v1";
 const maxQuizzes = 3;
@@ -37,7 +37,7 @@ function parseProgress(raw: string | null): StoredProgress {
     if (!isRecord(entry) || typeof entry.topic !== "string" || !Array.isArray(entry.quizzes)) continue;
 
     const topic = cleanTopicName(entry.topic);
-    const normalizedKey = topic.toLowerCase();
+    const normalizedKey = topicKey(topic);
     if (!topic || key !== normalizedKey) continue;
 
     const quizzes: QuizSummary[] = [];
@@ -62,7 +62,7 @@ export function readProgress(): StoredProgress {
 
 export function saveQuizSummary(topicName: string, summary: QuizSummary): boolean {
   const topic = cleanTopicName(topicName);
-  const key = topic.toLowerCase();
+  const key = topicKey(topic);
   const quiz = parseSummary(summary);
   if (!key || !quiz) return false;
 
@@ -93,4 +93,22 @@ export function getTopicMastery(quizzes: readonly QuizSummary[] = []): TopicMast
   const totalCorrect = recent.reduce((total, quiz) => total + quiz.correct, 0);
   const mastery = 100 * totalCorrect / (4 * recent.length);
   return { status: mastery < 60 ? "Weak" : "Assessed", mastery, latestScore: latest.correct };
+}
+
+export function readReviewConcepts(topic: string): string[] {
+  const attempts = readProgress().topics[topicKey(topic)]?.quizzes ?? [];
+  const concepts = new Map<string, string>();
+
+  for (const { missedConcepts } of attempts) {
+    for (const missed of missedConcepts) {
+      const concept = cleanTopicName(missed);
+      const key = concept.toLowerCase();
+      if (!concept || concept.length > maxReviewConceptLength || concepts.has(key)) continue;
+
+      concepts.set(key, concept);
+      if (concepts.size === maxReviewConcepts) return [...concepts.values()];
+    }
+  }
+
+  return [...concepts.values()];
 }

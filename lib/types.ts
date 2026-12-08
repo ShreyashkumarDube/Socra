@@ -3,6 +3,8 @@ export type Diagnostic = { question: string; answer: string };
 export type TeachingTurn = { learner: string | null; tutor: string };
 
 type TutorContext = { topic: string; reviewConcepts?: string[] };
+export const maxReviewConcepts = 4;
+export const maxReviewConceptLength = 100;
 
 export type TutorRequest =
   | (TutorContext & { kind: "turn"; step: "diagnostic-1" })

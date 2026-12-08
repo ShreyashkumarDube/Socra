@@ -110,3 +110,7 @@ The same endpoint accepts `kind: "quiz"`, a `topic`, and one to four recent `tea
 After submitting a quiz, open DevTools → **Application** → **Local Storage** → your Socra origin. Select `socra.progress.v1`. Each topic has a display name and up to three quiz summaries ordered newest first. Each summary contains `correct` and `missedConcepts`.
 
 Mastery is the percentage correct across those summaries. `lib/progress.ts` calculates it from the saved attempts, uses the newest attempt for the latest score, and classifies a topic with zero attempts as **Unassessed**. An assessed topic is **Weak** when its unrounded mastery is below 60%. Refresh the page and check that the stored data is still there. A fresh lesson on the same topic with different capitalization or spacing will update the same entry.
+
+## Dashboard and review
+
+Open **Dashboard** from the home page or tutor. To try review, complete a quiz with a score below 60% on a fresh topic. The topic card shows **Weak**, its mastery, and the latest score. Select **Review weak topic** to open a fresh lesson with two diagnostic questions. The tutor reads up to four distinct missed concepts from the newest saved attempts and uses them to focus the session. If there are no usable concepts, it starts with the topic fundamentals. A quiz taken during review updates the same topic record.

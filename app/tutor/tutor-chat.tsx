@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { readReviewConcepts } from "@/lib/progress";
 import { readTutorReply } from "@/lib/tutor-stream";
 import { maxQuizReplies, maxTutorBodyBytes, type Diagnostic, type Quiz, type QuizApiError, type QuizRequest, type TeachingTurn, type TutorOutcome, type TutorRequest } from "@/lib/types";
+import SiteHeader from "../site-header";
 import QuizPanel from "./quiz-panel";
 
 type Phase =
@@ -51,7 +52,7 @@ function Message({ speaker, text, learner = false }: { speaker: string; text: st
 const answerLimit = 1200;
 const primaryButton = "min-h-11 rounded-lg bg-emerald-900 px-4 py-2 font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 disabled:bg-stone-200 disabled:text-stone-600";
 
-export default function TutorChat({ topic }: { topic: string }) {
+export default function TutorChat({ topic, review }: { topic: string; review: boolean }) {
   const [phase, setPhase] = useState<Phase>({ kind: "opening" });
   const [turns, setTurns] = useState<DisplayTurn[]>([]);
   const [pending, setPending] = useState<PendingTurn | null>(null);
@@ -60,11 +61,19 @@ export default function TutorChat({ topic }: { topic: string }) {
   const [quizState, setQuizState] = useState<QuizState>({ kind: "idle" });
   const active = useRef<AbortController | null>(null);
   const activeQuiz = useRef<AbortController | null>(null);
+  const reviewConcepts = useRef<string[] | undefined>(undefined);
   const transcript = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
 
-  const send = useCallback(async (request: TutorRequest, learner: string | null) => {
+  const send = useCallback(async (turn: TutorRequest, learner: string | null) => {
     if (active.current) return;
+    const request = { ...turn, reviewConcepts: reviewConcepts.current };
+    if (request.step === "teach") {
+      // Count review context toward the same encoded POST body limit as chat history.
+      while (new TextEncoder().encode(JSON.stringify(request)).byteLength > maxTutorBodyBytes && request.history.length > 1) {
+        request.history = request.history.slice(1);
+      }
+    }
     const controller = new AbortController();
     active.current = controller;
     followLatest.current = true;
@@ -96,7 +105,10 @@ export default function TutorChat({ topic }: { topic: string }) {
     // A development effect replay cancels the queued opener before it sends a POST.
     let cancelled = false;
     queueMicrotask(() => {
-      if (!cancelled) void send({ kind: "turn", step: "diagnostic-1", topic }, null);
+      if (cancelled) return;
+      const concepts = review ? readReviewConcepts(topic) : [];
+      reviewConcepts.current = concepts.length ? concepts : undefined;
+      void send({ kind: "turn", step: "diagnostic-1", topic }, null);
     });
     return () => {
       cancelled = true;
@@ -105,7 +117,7 @@ export default function TutorChat({ topic }: { topic: string }) {
       activeQuiz.current?.abort();
       activeQuiz.current = null;
     };
-  }, [send, topic]);
+  }, [review, send, topic]);
 
   useEffect(() => {
     if (followLatest.current && transcript.current) {
@@ -136,10 +148,6 @@ export default function TutorChat({ topic }: { topic: string }) {
         break;
       case "teaching":
         request = { kind: "turn", step: "teach", topic, diagnostics: phase.diagnostics, history: phase.history.slice(-8), message };
-        // The API also caps the encoded POST body. Keep the most recent turns if it is especially large.
-        while (new TextEncoder().encode(JSON.stringify(request)).byteLength > maxTutorBodyBytes && request.history.length > 1) {
-          request.history.shift();
-        }
         break;
     }
     setAnswer("");
@@ -195,14 +203,14 @@ export default function TutorChat({ topic }: { topic: string }) {
 
   return (
     <main className="mx-auto max-w-5xl px-5 pb-8 sm:px-8">
-      <header className="flex items-center justify-between gap-4 border-b border-stone-200 py-6">
-        <Link href="/" className="text-xl font-bold tracking-tight text-emerald-950">Socra</Link>
-        <Link href="/" className="rounded-md px-2 py-1 text-sm font-semibold text-emerald-900 underline decoration-emerald-300 underline-offset-4 hover:decoration-emerald-900">New topic</Link>
-      </header>
+      <SiteHeader page="tutor" />
 
       <section aria-labelledby="session-topic" className="mx-auto max-w-2xl pt-8 sm:pt-10">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-5">
-          <h1 id="session-topic" className="min-w-0 flex-1 font-serif text-3xl leading-tight text-emerald-950 [overflow-wrap:anywhere] sm:text-4xl">{topic}</h1>
+          <div className="min-w-0 flex-1">
+            <h1 id="session-topic" className="font-serif text-3xl leading-tight text-emerald-950 [overflow-wrap:anywhere] sm:text-4xl">{topic}</h1>
+            {review && <p className="mt-1 text-sm text-stone-700">Review session</p>}
+          </div>
           {quizState.kind === "ready" ? (
             <a href="#lesson-quiz" className="min-h-11 rounded-lg border border-emerald-800 px-4 py-2 font-semibold text-emerald-950 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800">Go to quiz</a>
           ) : (

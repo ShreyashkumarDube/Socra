@@ -1,11 +1,11 @@
 import { z } from "zod";
-import type { TutorOutcome, TutorRequest, TutorStep } from "./types";
+import { maxReviewConceptLength, maxReviewConcepts, type TutorOutcome, type TutorRequest, type TutorStep } from "./types";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const context = {
   kind: z.literal("turn"),
   topic: text(120).transform((topic) => topic.replace(/\s+/g, " ")),
-  reviewConcepts: z.array(text(100)).max(4).optional(),
+  reviewConcepts: z.array(text(maxReviewConceptLength)).max(maxReviewConcepts).optional(),
 };
 const diagnostic = z.strictObject({ question: text(500), answer: text(1200) });
 

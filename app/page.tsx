@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
-import { maxTopicLength, topicError } from "@/lib/topic";
+import { maxTopicLength, newTutorUrl, topicError } from "@/lib/topic";
+import SiteHeader from "./site-header";
 
 export default function Home() {
   const router = useRouter();
@@ -17,13 +18,12 @@ export default function Home() {
     setError(problem);
     if (problem) return;
 
-    const params = new URLSearchParams({ topic: topic.trim(), session: crypto.randomUUID() });
-    startTransition(() => router.push(`/tutor?${params}`));
+    startTransition(() => router.push(newTutorUrl(topic)));
   }
 
   return (
     <main className="mx-auto max-w-5xl px-5 sm:px-8">
-      <header className="border-b border-stone-200 py-6 text-xl font-bold tracking-tight text-emerald-950">Socra</header>
+      <SiteHeader page="home" />
       <section className="mx-auto max-w-xl pt-[13vh] pb-16">
         <h1 className="max-w-lg font-serif text-5xl leading-[1.06] tracking-tight text-emerald-950 sm:text-6xl">
           What do you want to learn?
