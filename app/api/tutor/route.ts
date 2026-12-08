@@ -1,7 +1,7 @@
 import { GeminiConfigError, generateQuiz, InvalidQuizError, streamTutor } from "@/lib/ai";
 import { quizRequestSchema } from "@/lib/quiz";
 import { tutorOutcome, tutorRequestSchema } from "@/lib/tutor";
-import { maxTutorBodyBytes, type QuizApiError, type TutorEvent, type TutorOutcome, type TutorRequest } from "@/lib/types";
+import { maxDiagnosticQuestionLength, maxTeachingReplyLength, maxTutorBodyBytes, type QuizApiError, type TutorEvent, type TutorOutcome, type TutorRequest } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -89,7 +89,8 @@ async function handleQuiz(body: unknown, signal: AbortSignal) {
 async function* tutorEvents(request: TutorRequest, signal: AbortSignal): AsyncGenerator<TutorEvent> {
   let outcome: TutorOutcome | undefined;
   let header = "";
-  let hasText = false;
+  let reply = "";
+  const maxReplyLength = request.step === "teach" ? maxTeachingReplyLength : maxDiagnosticQuestionLength;
 
   try {
     for await (let chunk of streamTutor(request, signal)) {
@@ -105,11 +106,16 @@ async function* tutorEvents(request: TutorRequest, signal: AbortSignal): AsyncGe
         chunk = chunk.slice(newline + 1);
       }
       if (chunk) {
-        hasText ||= chunk.trim().length > 0;
+        reply += chunk;
+        // Completed replies become input to the next turn and must fit its schema.
+        if (outcome !== "redirect" && reply.trim().length > maxReplyLength) {
+          yield { type: "error", message: "The tutor’s reply was too long to continue the lesson. Please retry." };
+          return;
+        }
         yield { type: "text", text: chunk };
       }
     }
-    if (!outcome || !hasText) throw new Error("Empty tutor reply");
+    if (!outcome || !reply.trim()) throw new Error("Empty tutor reply");
     yield { type: "done", outcome };
   } catch (error) {
     yield { type: "error", message: errorMessage(error) };

@@ -5,6 +5,9 @@ export type TeachingTurn = { learner: string | null; tutor: string };
 type TutorContext = { topic: string; reviewConcepts?: string[] };
 export const maxReviewConcepts = 4;
 export const maxReviewConceptLength = 100;
+export const maxLearnerAnswerLength = 1200;
+export const maxDiagnosticQuestionLength = 500;
+export const maxTeachingReplyLength = 2400;
 
 export type TutorRequest =
   | (TutorContext & { kind: "turn"; step: "diagnostic-1" })

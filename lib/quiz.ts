@@ -4,7 +4,7 @@ import { maxQuizReplies, type Quiz } from "./types";
 
 export const quizRequestSchema = z.strictObject({
   kind: z.literal("quiz"),
-  topic: z.string().trim().min(1).max(maxTopicLength),
+  topic: z.string().max(maxTopicLength).trim().min(1),
   teachingReplies: z.array(z.string().trim().min(1).max(10_000)).min(1).max(maxQuizReplies),
 });
 

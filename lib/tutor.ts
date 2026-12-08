@@ -1,13 +1,14 @@
 import { z } from "zod";
-import { maxReviewConceptLength, maxReviewConcepts, type TutorOutcome, type TutorRequest, type TutorStep } from "./types";
+import { cleanTopicName, maxTopicLength } from "./topic";
+import { maxDiagnosticQuestionLength, maxLearnerAnswerLength, maxReviewConceptLength, maxReviewConcepts, maxTeachingReplyLength, type TutorOutcome, type TutorRequest, type TutorStep } from "./types";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const context = {
   kind: z.literal("turn"),
-  topic: text(120).transform((topic) => topic.replace(/\s+/g, " ")),
+  topic: z.string().max(maxTopicLength).trim().min(1).transform(cleanTopicName),
   reviewConcepts: z.array(text(maxReviewConceptLength)).max(maxReviewConcepts).optional(),
 };
-const diagnostic = z.strictObject({ question: text(500), answer: text(1200) });
+const diagnostic = z.strictObject({ question: text(maxDiagnosticQuestionLength), answer: text(maxLearnerAnswerLength) });
 
 export const tutorRequestSchema = z.discriminatedUnion("step", [
   z.strictObject({ ...context, step: z.literal("diagnostic-1") }),
@@ -16,8 +17,8 @@ export const tutorRequestSchema = z.discriminatedUnion("step", [
     ...context,
     step: z.literal("teach"),
     diagnostics: z.tuple([diagnostic, diagnostic]),
-    history: z.array(z.strictObject({ learner: text(1200).nullable(), tutor: text(2400) })).max(8),
-    message: text(1200).nullable(),
+    history: z.array(z.strictObject({ learner: text(maxLearnerAnswerLength).nullable(), tutor: text(maxTeachingReplyLength) })).max(8),
+    message: text(maxLearnerAnswerLength).nullable(),
   }),
 ]).refine((request) => request.step !== "teach" || (request.history.length === 0) === (request.message === null));
 

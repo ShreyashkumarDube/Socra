@@ -1,4 +1,4 @@
-import { cleanTopicName, topicKey } from "./topic";
+import { cleanTopicName, topicError, topicKey } from "./topic";
 import { maxReviewConceptLength, maxReviewConcepts, type QuizSummary, type StoredProgress } from "./types";
 
 const storageKey = "socra.progress.v1";
@@ -38,7 +38,7 @@ function parseProgress(raw: string | null): StoredProgress {
 
     const topic = cleanTopicName(entry.topic);
     const normalizedKey = topicKey(topic);
-    if (!topic || key !== normalizedKey) continue;
+    if (topicError(topic) || key !== normalizedKey) continue;
 
     const quizzes: QuizSummary[] = [];
     for (const value of entry.quizzes) {
@@ -64,7 +64,7 @@ export function saveQuizSummary(topicName: string, summary: QuizSummary): boolea
   const topic = cleanTopicName(topicName);
   const key = topicKey(topic);
   const quiz = parseSummary(summary);
-  if (!key || !quiz) return false;
+  if (topicError(topic) || !quiz) return false;
 
   try {
     const storage = window.localStorage;

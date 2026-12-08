@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { readReviewConcepts } from "@/lib/progress";
 import { readTutorReply } from "@/lib/tutor-stream";
-import { maxQuizReplies, maxTutorBodyBytes, type Diagnostic, type Quiz, type QuizApiError, type QuizRequest, type TeachingTurn, type TutorOutcome, type TutorRequest } from "@/lib/types";
+import { maxLearnerAnswerLength, maxQuizReplies, maxTutorBodyBytes, type Diagnostic, type Quiz, type QuizRequest, type TeachingTurn, type TutorOutcome, type TutorRequest } from "@/lib/types";
 import SiteHeader from "../site-header";
 import QuizPanel from "./quiz-panel";
 
@@ -49,7 +49,6 @@ function Message({ speaker, text, learner = false }: { speaker: string; text: st
   );
 }
 
-const answerLimit = 1200;
 const primaryButton = "min-h-11 rounded-lg bg-emerald-900 px-4 py-2 font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 disabled:bg-stone-200 disabled:text-stone-600";
 
 export default function TutorChat({ topic, review }: { topic: string; review: boolean }) {
@@ -129,8 +128,8 @@ export default function TutorChat({ topic, review }: { topic: string; review: bo
     event.preventDefault();
     if (pending || active.current || phase.kind === "opening") return;
     const message = answer.trim();
-    if (!message || message.length > answerLimit) {
-      setAnswerError(message ? `Keep your reply to ${answerLimit} characters or fewer.` : "Enter a reply to continue.");
+    if (!message || message.length > maxLearnerAnswerLength) {
+      setAnswerError(message ? `Keep your reply to ${maxLearnerAnswerLength} characters or fewer.` : "Enter a reply to continue.");
       return;
     }
 
@@ -178,16 +177,19 @@ export default function TutorChat({ topic, review }: { topic: string; review: bo
         body: JSON.stringify(request),
         signal: controller.signal,
       });
-      const data: Quiz | QuizApiError | null = await response.json().catch(() => null);
-      if (activeQuiz.current !== controller) return;
-
-      if (response.ok && data && typeof data === "object" && "questions" in data) {
-        setQuizState({ kind: "ready", quiz: data });
-      } else {
-        const message = data && typeof data === "object" && "message" in data && typeof data.message === "string"
-          ? data.message : "The quiz request failed. Try again.";
-        setQuizState({ kind: "error", message });
+      if (response.ok) {
+        const { parseQuiz } = await import("@/lib/quiz");
+        const quiz = parseQuiz(await response.text());
+        if (activeQuiz.current !== controller) return;
+        setQuizState(quiz ? { kind: "ready", quiz } : { kind: "error", message: "The quiz response was invalid. Try again." });
+        return;
       }
+
+      const data: unknown = await response.json().catch(() => null);
+      if (activeQuiz.current !== controller) return;
+      const message = data && typeof data === "object" && "message" in data && typeof data.message === "string"
+        ? data.message : "The quiz request failed. Try again.";
+      setQuizState({ kind: "error", message });
     } catch {
       if (activeQuiz.current === controller) {
         setQuizState({ kind: "error", message: "Couldn’t reach the tutor. Check your connection and retry the quiz." });
