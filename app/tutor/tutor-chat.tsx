@@ -277,7 +277,7 @@ export default function TutorChat({ topic }: { topic: string }) {
             )}
           </div>
         </div>
-        {quizState.kind === "ready" && <QuizPanel quiz={quizState.quiz} buttonClass={primaryButton} />}
+        {quizState.kind === "ready" && <QuizPanel quiz={quizState.quiz} topic={topic} buttonClass={primaryButton} />}
       </section>
     </main>
   );

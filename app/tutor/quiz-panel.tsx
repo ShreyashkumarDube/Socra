@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { saveQuizSummary } from "@/lib/progress";
 import type { ChoiceIndex, Quiz, QuizSummary } from "@/lib/types";
 
 const choices = [0, 1, 2, 3] as const;
 const scores = [0, 1, 2, 3, 4] as const;
 
-export default function QuizPanel({ quiz, buttonClass }: { quiz: Quiz; buttonClass: string }) {
+export default function QuizPanel({ quiz, topic, buttonClass }: { quiz: Quiz; topic: string; buttonClass: string }) {
   const [answers, setAnswers] = useState<Partial<Record<number, ChoiceIndex>>>({});
   const [result, setResult] = useState<QuizSummary | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   const graded = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const score = useRef<HTMLParagraphElement>(null);
@@ -29,7 +31,9 @@ export default function QuizPanel({ quiz, buttonClass }: { quiz: Quiz; buttonCla
 
     const missed = quiz.questions.filter((question, index) => question.correctIndex !== answers[index]);
     const correct = scores[quiz.questions.length - missed.length];
-    setResult({ correct, missedConcepts: [...new Set(missed.map((question) => question.concept))] });
+    const summary = { correct, missedConcepts: [...new Set(missed.map((question) => question.concept))] };
+    setResult(summary);
+    setSaveFailed(!saveQuizSummary(topic, summary));
   }
 
   return (
@@ -41,6 +45,7 @@ export default function QuizPanel({ quiz, buttonClass }: { quiz: Quiz; buttonCla
           {result.correct} out of 4 correct{result.correct === 4 ? " · All answers correct" : ""}
         </p>
       )}
+      {saveFailed && <p role="alert" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">Your progress couldn’t be saved in this browser.</p>}
       <form onSubmit={submit} className="mt-4 space-y-5">
         {quiz.questions.map((question, index) => (
           <fieldset key={index} disabled={Boolean(result)} className="min-w-0 space-y-2">

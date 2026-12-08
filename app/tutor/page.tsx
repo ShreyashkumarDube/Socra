@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { topicError } from "@/lib/topic";
+import { cleanTopicName, topicError } from "@/lib/topic";
 import TutorChat from "./tutor-chat";
 
 type Props = {
@@ -10,7 +10,7 @@ export default async function TutorPage({ searchParams }: Props) {
   const { topic, session } = await searchParams;
   if (typeof topic !== "string" || topicError(topic)) redirect("/");
 
-  const normalizedTopic = topic.trim().replace(/\s+/g, " ");
+  const normalizedTopic = cleanTopicName(topic);
   const sessionKey = JSON.stringify([normalizedTopic, typeof session === "string" ? session : null]);
   return <TutorChat key={sessionKey} topic={normalizedTopic} />;
 }

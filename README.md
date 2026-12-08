@@ -103,4 +103,10 @@ Success is `{"ok":true}`. For a failure, check the key's project, model availabi
 
 ## Quiz contract
 
-The same endpoint accepts `kind: "quiz"`, a `topic`, and one to four recent `teachingReplies`. The browser gets those replies from completed teaching turns. The server validates the request and Gemini's schema-constrained result, then returns the quiz as JSON. Invalid output gets one fresh attempt within that POST. Provider failures and quota errors return separately. The browser grades once and keeps the quiz summary in memory for the session. The answer key is visible in the JSON response because the browser needs it to grade.
+The same endpoint accepts `kind: "quiz"`, a `topic`, and one to four recent `teachingReplies`. The browser gets those replies from completed teaching turns. The server validates the request and Gemini's schema-constrained result, then returns the quiz as JSON. Invalid output gets one fresh attempt within that POST. Provider failures and quota errors return separately. The answer key is visible in the JSON response because the browser needs it to grade.
+
+## Inspect quiz progress
+
+After submitting a quiz, open DevTools → **Application** → **Local Storage** → your Socra origin. Select `socra.progress.v1`. Each topic has a display name and up to three quiz summaries ordered newest first. Each summary contains `correct` and `missedConcepts`.
+
+Mastery is the percentage correct across those summaries. `lib/progress.ts` calculates it from the saved attempts, uses the newest attempt for the latest score, and classifies a topic with zero attempts as **Unassessed**. An assessed topic is **Weak** when its unrounded mastery is below 60%. Refresh the page and check that the stored data is still there. A fresh lesson on the same topic with different capitalization or spacing will update the same entry.
