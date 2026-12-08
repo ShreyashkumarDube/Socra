@@ -1,10 +1,11 @@
 import "server-only";
-import { FinishReason, GoogleGenAI } from "@google/genai";
+import { BlockedReason, FinishReason, GoogleGenAI } from "@google/genai";
 import { parseQuiz, quizJsonSchema } from "./quiz";
 import { tutorSystemInstruction } from "./tutor";
 import type { Quiz, QuizRequest, TutorRequest } from "./types";
 
 export class GeminiConfigError extends Error {}
+export class InvalidQuizError extends Error {}
 
 function gemini() {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -38,8 +39,7 @@ export async function* streamTutor(request: TutorRequest, signal: AbortSignal) {
   }
 }
 
-// Stage 4 will call this after validating the quiz request.
-export async function generateQuiz(request: QuizRequest): Promise<Quiz> {
+export async function generateQuiz(request: QuizRequest, signal: AbortSignal): Promise<Quiz> {
   const { ai, model } = gemini();
   const systemInstruction = [
     "Create exactly four multiple-choice questions using only concepts explained in the supplied teaching replies.",
@@ -48,6 +48,7 @@ export async function generateQuiz(request: QuizRequest): Promise<Quiz> {
   ].join("\n");
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    signal.throwIfAborted();
     const response = await ai.models.generateContent({
       model,
       contents: JSON.stringify(request),
@@ -56,12 +57,22 @@ export async function generateQuiz(request: QuizRequest): Promise<Quiz> {
         responseMimeType: "application/json",
         responseJsonSchema: quizJsonSchema,
         maxOutputTokens: 4096,
+        abortSignal: signal,
+        // The loop owns the single retry. Each SDK call may make only one HTTP attempt.
+        httpOptions: { retryOptions: { attempts: 1 } },
       },
     });
-    const quiz = response.candidates?.[0]?.finishReason === FinishReason.STOP
+    const blockReason = response.promptFeedback?.blockReason;
+    const finishReason = response.candidates?.[0]?.finishReason;
+    if ((blockReason && blockReason !== BlockedReason.BLOCKED_REASON_UNSPECIFIED) ||
+      (finishReason && finishReason !== FinishReason.STOP && finishReason !== FinishReason.MAX_TOKENS &&
+        finishReason !== FinishReason.MALFORMED_RESPONSE && finishReason !== FinishReason.FINISH_REASON_UNSPECIFIED)) {
+      throw new Error("Gemini could not complete quiz generation");
+    }
+    const quiz = finishReason === FinishReason.STOP
       ? parseQuiz(response.text ?? "")
       : undefined;
     if (quiz) return quiz;
   }
-  throw new Error("Gemini could not generate a valid quiz after two attempts");
+  throw new InvalidQuizError("Gemini could not generate a valid quiz after two attempts");
 }

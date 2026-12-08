@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { readTutorReply } from "@/lib/tutor-stream";
-import type { Diagnostic, TeachingTurn, TutorOutcome, TutorRequest } from "@/lib/types";
+import { maxQuizReplies, maxTutorBodyBytes, type Diagnostic, type Quiz, type QuizApiError, type QuizRequest, type TeachingTurn, type TutorOutcome, type TutorRequest } from "@/lib/types";
+import QuizPanel from "./quiz-panel";
 
 type Phase =
   | { kind: "opening" }
@@ -19,6 +20,7 @@ type PendingTurn = {
 };
 
 type DisplayTurn = TeachingTurn & { outcome: TutorOutcome };
+type QuizState = { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; quiz: Quiz };
 
 function advance(phase: Phase, request: TutorRequest, reply: string): Phase {
   switch (request.step) {
@@ -55,8 +57,9 @@ export default function TutorChat({ topic }: { topic: string }) {
   const [pending, setPending] = useState<PendingTurn | null>(null);
   const [answer, setAnswer] = useState("");
   const [answerError, setAnswerError] = useState("");
-  const [quizNotice, setQuizNotice] = useState(false);
+  const [quizState, setQuizState] = useState<QuizState>({ kind: "idle" });
   const active = useRef<AbortController | null>(null);
+  const activeQuiz = useRef<AbortController | null>(null);
   const transcript = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
 
@@ -99,6 +102,8 @@ export default function TutorChat({ topic }: { topic: string }) {
       cancelled = true;
       active.current?.abort();
       active.current = null;
+      activeQuiz.current?.abort();
+      activeQuiz.current = null;
     };
   }, [send, topic]);
 
@@ -132,7 +137,7 @@ export default function TutorChat({ topic }: { topic: string }) {
       case "teaching":
         request = { kind: "turn", step: "teach", topic, diagnostics: phase.diagnostics, history: phase.history.slice(-8), message };
         // The API also caps the encoded POST body. Keep the most recent turns if it is especially large.
-        while (new TextEncoder().encode(JSON.stringify(request)).byteLength > 64 * 1024 && request.history.length > 1) {
+        while (new TextEncoder().encode(JSON.stringify(request)).byteLength > maxTutorBodyBytes && request.history.length > 1) {
           request.history.shift();
         }
         break;
@@ -140,6 +145,48 @@ export default function TutorChat({ topic }: { topic: string }) {
     setAnswer("");
     setAnswerError("");
     void send(request, message);
+  }
+
+  async function takeQuiz() {
+    if (phase.kind !== "teaching" || activeQuiz.current || quizState.kind === "ready") return;
+    const controller = new AbortController();
+    activeQuiz.current = controller;
+    setQuizState({ kind: "loading" });
+
+    // Teaching history only grows after a successful done event with a teaching outcome.
+    const request: QuizRequest = {
+      kind: "quiz",
+      topic,
+      teachingReplies: phase.history.slice(-maxQuizReplies).map(({ tutor }) => tutor),
+    };
+    while (new TextEncoder().encode(JSON.stringify(request)).byteLength > maxTutorBodyBytes && request.teachingReplies.length > 1) {
+      request.teachingReplies.shift();
+    }
+
+    try {
+      const response = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+        signal: controller.signal,
+      });
+      const data: Quiz | QuizApiError | null = await response.json().catch(() => null);
+      if (activeQuiz.current !== controller) return;
+
+      if (response.ok && data && typeof data === "object" && "questions" in data) {
+        setQuizState({ kind: "ready", quiz: data });
+      } else {
+        const message = data && typeof data === "object" && "message" in data && typeof data.message === "string"
+          ? data.message : "The quiz request failed. Try again.";
+        setQuizState({ kind: "error", message });
+      }
+    } catch {
+      if (activeQuiz.current === controller) {
+        setQuizState({ kind: "error", message: "Couldn’t reach the tutor. Check your connection and retry the quiz." });
+      }
+    } finally {
+      if (activeQuiz.current === controller) activeQuiz.current = null;
+    }
   }
 
   const readyForQuiz = phase.kind === "teaching";
@@ -156,9 +203,16 @@ export default function TutorChat({ topic }: { topic: string }) {
       <section aria-labelledby="session-topic" className="mx-auto max-w-2xl pt-8 sm:pt-10">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-5">
           <h1 id="session-topic" className="min-w-0 flex-1 font-serif text-3xl leading-tight text-emerald-950 [overflow-wrap:anywhere] sm:text-4xl">{topic}</h1>
-          <button type="button" disabled={!readyForQuiz} onClick={() => setQuizNotice(true)} className={primaryButton}>Take quiz</button>
+          {quizState.kind === "ready" ? (
+            <a href="#lesson-quiz" className="min-h-11 rounded-lg border border-emerald-800 px-4 py-2 font-semibold text-emerald-950 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800">Go to quiz</a>
+          ) : (
+            <button type="button" disabled={!readyForQuiz || quizState.kind === "loading"} onClick={() => void takeQuiz()} className={primaryButton}>
+              {quizState.kind === "loading" ? "Preparing quiz…" : quizState.kind === "error" ? "Retry quiz" : "Take quiz"}
+            </button>
+          )}
         </div>
-        {quizNotice && <p role="status" className="mb-4 text-sm text-stone-700">Quiz generation is coming in Stage 4.</p>}
+        {quizState.kind === "loading" && <p role="status" className="mb-4 text-sm text-stone-700">Generating four questions from this lesson.</p>}
+        {quizState.kind === "error" && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-900">{quizState.message}</p>}
 
         <div className="overflow-hidden rounded-2xl border border-stone-200 bg-stone-100/70">
           <div
@@ -223,6 +277,7 @@ export default function TutorChat({ topic }: { topic: string }) {
             )}
           </div>
         </div>
+        {quizState.kind === "ready" && <QuizPanel quiz={quizState.quiz} buttonClass={primaryButton} />}
       </section>
     </main>
   );

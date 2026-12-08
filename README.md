@@ -17,9 +17,10 @@ Open [the local homepage](http://localhost:3000). If port 3000 is occupied, use 
 
 ## Chat walkthrough
 
-1. Start with `Binary search`. Answer both diagnostic questions and wait for the first teaching reply to finish. **Take quiz** becomes available at that point and opens a placeholder message.
+1. Start with `Binary search`. Answer both diagnostic questions and wait for the first teaching reply to finish. **Take quiz** becomes available at that point.
 2. Try an unrelated request while a question is open. If Gemini redirects, answer the original question to continue. The redirected message stays visible in the conversation and is excluded from later requests.
 3. To try recovery, switch browser DevTools Network to Offline before sending an answer. Restore connectivity and select **Retry**. The same answer should appear once, and the chat should move forward only after a completed reply.
+4. Select **Take quiz**. Answer all four questions to enable **Submit quiz**. Submit to see your score and the correct answers for any misses. To check quiz recovery, go offline before selecting **Take quiz**, restore connectivity, then choose **Retry quiz**. The lesson remains available while the quiz loads or fails.
 
 ## Check that your key file is ignored
 
@@ -100,4 +101,6 @@ Success is `{"ok":true}`. For a failure, check the key's project, model availabi
 
 `POST /api/tutor` accepts the three turn shapes in `lib/types.ts`. Every NDJSON line is one event. A complete response has zero or more `text` events and one terminal `done` or `error`. The server reads and strips the model's first-line `Q`, `T`, or `R` marker before streaming its reply. It rejects missing markers, markers that conflict with the requested step, empty replies, and interrupted generation. The application owns the phase transition. A completed `teaching` reply is eligible as quiz source material. A completed `redirect` leaves the phase open and is excluded from quiz material.
 
-The quiz adapter accepts the topic and completed teaching replies. It requests four questions with JSON Schema and validates the parsed result at runtime. On invalid output it makes one fresh attempt. The quiz API action and interface are scheduled for Stage 4. Future dashboard storage will trim, collapse repeated whitespace, and lowercase topic keys, retaining up to three quiz summaries per topic in newest-first order.
+## Quiz contract
+
+The same endpoint accepts `kind: "quiz"`, a `topic`, and one to four recent `teachingReplies`. The browser gets those replies from completed teaching turns. The server validates the request and Gemini's schema-constrained result, then returns the quiz as JSON. Invalid output gets one fresh attempt within that POST. Provider failures and quota errors return separately. The browser grades once and keeps the quiz summary in memory for the session. The answer key is visible in the JSON response because the browser needs it to grade.

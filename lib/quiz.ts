@@ -1,5 +1,12 @@
 import { z } from "zod";
-import type { Quiz } from "./types";
+import { maxTopicLength } from "./topic";
+import { maxQuizReplies, type Quiz } from "./types";
+
+export const quizRequestSchema = z.strictObject({
+  kind: z.literal("quiz"),
+  topic: z.string().trim().min(1).max(maxTopicLength),
+  teachingReplies: z.array(z.string().trim().min(1).max(10_000)).min(1).max(maxQuizReplies),
+});
 
 const option = z.string().trim().min(1);
 const question = z.strictObject({
@@ -7,7 +14,7 @@ const question = z.strictObject({
   options: z.tuple([option, option, option, option]),
   correctIndex: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
   concept: z.string().trim().min(1),
-}).refine(({ options }) => new Set(options.map((value) => value.toLowerCase())).size === 4);
+}).refine(({ options }) => new Set(options.map((value) => value.replace(/\s+/g, " ").toLowerCase())).size === 4);
 
 const quiz = z.strictObject({ questions: z.tuple([question, question, question, question]) });
 

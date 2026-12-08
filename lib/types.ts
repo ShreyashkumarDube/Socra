@@ -16,6 +16,14 @@ export type TutorRequest =
     });
 
 export type QuizRequest = { kind: "quiz"; topic: string; teachingReplies: string[] };
+export const maxQuizReplies = 4;
+export const maxTutorBodyBytes = 64 * 1024;
+
+export type QuizApiError = {
+  code: "invalid_request" | "invalid_quiz" | "quota" | "configuration" | "provider";
+  message: string;
+};
+
 export type TutorOutcome = "question" | "teaching" | "redirect";
 
 export type TutorEvent =
@@ -24,11 +32,12 @@ export type TutorEvent =
   | { type: "error"; message: string };
 
 type Four<T> = [T, T, T, T];
+export type ChoiceIndex = 0 | 1 | 2 | 3;
 
 export type Question = {
   prompt: string;
   options: Four<string>;
-  correctIndex: 0 | 1 | 2 | 3;
+  correctIndex: ChoiceIndex;
   concept: string;
 };
 
